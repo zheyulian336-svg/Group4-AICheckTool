@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>标书智能审查 · MVP</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --panel:#ffffff; --ink:#1d2430; --sub:#646a73; --line:#e8ebf0;
+    --brand:#2f6bff; --brand-d:#1f53d6; --brand-soft:#eaf1ff;
+    --ok:#16a34a; --ok-soft:#e8f7ed; --warn:#e8920c; --warn-soft:#fdf3e0;
+    --veto:#e23b3b; --veto-soft:#fdebeb; --review:#7c4dff; --review-soft:#f0ebff;
+    --shadow:0 6px 24px rgba(20,40,80,.07); --shadow-l:0 2px 8px rgba(20,40,80,.05);
+    --r:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;-webkit-font-smoothing:antialiased}
+  /* ---------- Top bar ---------- */
+  header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;height:62px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+  .logo .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--brand),#5b8cff);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px}
+  .logo small{font-weight:500;color:var(--sub);font-size:12px;background:var(--brand-soft);color:var(--brand-d);padding:2px 8px;border-radius:20px;margin-left:6px}
+  .nav-actions{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--sub)}
+  .nav-actions .badge{background:var(--ok-soft);color:var(--ok);padding:4px 10px;border-radius:20px;font-weight:600}
+  /* ---------- Stepper ---------- */
+  .stepper{display:flex;align-items:center;justify-content:center;gap:6px;padding:20px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .step{display:flex;align-items:center;gap:10px;opacity:.4;transition:.3s}
+  .step.active{opacity:1}
+  .step.done{opacity:1}
+  .step .dot{width:30px;height:30px;border-radius:50%;background:var(--line);color:var(--sub);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;transition:.3s}
+  .step.active .dot{background:var(--brand);color:#fff;box-shadow:0 0 0 4px var(--brand-soft)}
+  .step.done .dot{background:var(--ok);color:#fff}
+  .step .lbl{font-size:13px;font-weight:600}
+  .step-line{width:34px;height:2px;background:var(--line)}
+  /* ---------- Layout ---------- */
+  main{max-width:1140px;margin:0 auto;padding:34px 24px 80px}
+  .view{display:none;animation:fade .4s ease}
+  .view.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  h1.title{font-size:26px;margin-bottom:6px}
+  .lead{color:var(--sub);margin-bottom:26px;font-size:14px}
+  /* cards & dropzone */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-l);padding:22px}
+  .drop{border:2px dashed #cdd6e4;border-radius:var(--r);background:var(--panel);padding:38px 24px;text-align:center;cursor:pointer;transition:.25s}
+  .drop:hover{border-color:var(--brand);background:var(--brand-soft)}
+  .drop .ic{font-size:40px}
+  .drop h3{margin:12px 0 4px;font-size:16px}
+  .drop p{color:var(--sub);font-size:13px}
+  .drop .tag{display:inline-block;margin-top:10px;font-size:12px;color:var(--brand-d);background:var(--brand-soft);padding:3px 12px;border-radius:20px}
+  .card-h{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .card-h .ci{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px}
+  .card-h h3{font-size:15px}
+  .card-h p{font-size:12px;color:var(--sub)}
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;gap:8px;border:none;cursor:pointer;font-size:14px;font-weight:600;padding:12px 26px;border-radius:10px;transition:.2s;font-family:inherit}
+  .btn-primary{background:var(--brand);color:#fff}
+  .btn-primary:hover{background:var(--brand-d);transform:translateY(-1px);box-shadow:0 6px 16px rgba(47,107,255,.3)}
+  .btn-primary:disabled{background:#c3cee0;cursor:not-allowed;transform:none;box-shadow:none}
+  .btn-ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn-ghost:hover{border-color:var(--brand);color:var(--brand)}
+  .actions{display:flex;justify-content:flex-end;gap:12px;margin-top:26px}
+  .actions.between{justify-content:space-between}
+  /* file chip */
+  .fchip{display:flex;align-items:center;gap:12px;background:var(--brand-soft);border:1px solid #d6e2ff;border-radius:10px;padding:12px 16px;margin-top:16px}
+  .fchip .fi{font-size:22px}
+  .fchip b{font-size:14px}
+  .fchip span{font-size:12px;color:var(--sub)}
+  .fchip .rm{margin-left:auto;color:var(--sub);cursor:pointer;font-size:18px}
+  /* rule list */
+  .rule-grp{margin-top:16px}
+  .rule-grp h4{font-size:13px;color:var(--sub);margin-bottom:8px;display:flex;align-items:center;gap:8px}
+  .rule-grp h4 .cnt{background:var(--line);color:var(--ink);border-radius:20px;padding:1px 9px;font-size:11px}
+  .rule{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;margin-bottom:7px;font-size:13px;background:#fff}
+  .rule .pr{font-size:11px;font-weight:700;padding:1px 7px;border-radius:5px}
+  .pr.p0{background:var(--veto-soft);color:var(--veto)} .pr.p1{background:var(--warn-soft);color:var(--warn)}
+  .rule .src{margin-left:auto;font-size:11px;color:var(--sub)}
+  /* progress / scan */
+  .scanwrap{max-width:620px;margin:30px auto;text-align:center}
+  .scan-ring{width:120px;height:120px;margin:0 auto 24px;position:relative}
+  .scan-ring svg{transform:rotate(-90deg)}
+  .scan-ring .pct{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:700}
+  .scan-log{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-top:18px}
+  .scan-item{display:flex;align-items:center;gap:12px;padding:10px 0;font-size:14px;border-bottom:1px dashed var(--line)}
+  .scan-item:last-child{border:none}
+  .scan-item .s{margin-left:auto;font-size:12px;color:var(--sub)}
+  .spinner{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .check{color:var(--ok);font-weight:700}
+  /* dashboard */
+  .risk-hero{display:grid;grid-template-columns:auto 1fr;gap:28px;align-items:center;background:linear-gradient(120deg,#fff,#fafbff);border:1px solid var(--line);border-radius:18px;padding:26px 30px;box-shadow:var(--shadow);margin-bottom:24px}
+  .gauge{width:150px;height:150px;position:relative}
+  .gauge .label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .gauge .label .lv{font-size:21px;font-weight:800}
+  .gauge .label .sc{font-size:12px;color:var(--sub)}
+  .risk-hero .txt h2{font-size:22px;margin-bottom:6px}
+  .risk-hero .txt p{color:var(--sub);font-size:14px;max-width:560px}
+  .pill-row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .pill{font-size:13px;font-weight:600;padding:7px 14px;border-radius:10px;display:flex;align-items:center;gap:7px}
+  .pill.veto{background:var(--veto-soft);color:var(--veto)}
+  .pill.warn{background:var(--warn-soft);color:var(--warn)}
+  .pill.review{background:var(--review-soft);color:var(--review)}
+  .pill.ok{background:var(--ok-soft);color:var(--ok)}
+  /* stat strip */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:26px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;box-shadow:var(--shadow-l)}
+  .stat .n{font-size:28px;font-weight:800}
+  .stat .t{font-size:13px;color:var(--sub);margin-top:2px}
+  .stat .bar{height:5px;border-radius:5px;background:var(--line);margin-top:12px;overflow:hidden}
+  .stat .bar i{display:block;height:100%;border-radius:5px}
+  /* module sections */
+  .mod{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-l);margin-bottom:20px;overflow:hidden}
+  .mod-h{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid var(--line);cursor:pointer}
+  .mod-h .mi{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:20px}
+  .mod-h .mt{flex:1}
+  .mod-h .mt h3{font-size:16px}
+  .mod-h .mt p{font-size:12px;color:var(--sub)}
+  .mod-h .summary{display:flex;gap:8px}
+  .mini{font-size:12px;font-weight:700;padding:3px 9px;border-radius:6px}
+  .mini.v{background:var(--veto-soft);color:var(--veto)} .mini.w{background:var(--warn-soft);color:var(--warn)} .mini.o{background:var(--ok-soft);color:var(--ok)} .mini.r{background:var(--review-soft);color:var(--review)}
+  .mod-h .chev{transition:.3s;color:var(--sub)}
+  .mod.open .chev{transform:rotate(180deg)}
+  .mod-body{display:none}
+  .mod.open .mod-body{display:block}
+  /* issue rows */
+  .issue{padding:16px 22px;border-bottom:1px solid var(--line);display:flex;gap:14px}
+  .issue:last-child{border:none}
+  .issue .lstrip{width:4px;border-radius:4px;flex-shrink:0}
+  .issue.veto .lstrip{background:var(--veto)} .issue.warn .lstrip{background:var(--warn)} .issue.review .lstrip{background:var(--review)} .issue.ok .lstrip{background:var(--ok)}
+  .issue .body{flex:1}
+  .issue .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .issue .top b{font-size:14px}
+  .sev{font-size:11px;font-weight:700;padding:2px 9px;border-radius:5px}
+  .sev.veto{background:var(--veto-soft);color:var(--veto)} .sev.warn{background:var(--warn-soft);color:var(--warn)} .sev.review{background:var(--review-soft);color:var(--review)} .sev.ok{background:var(--ok-soft);color:var(--ok)}
+  .loc{font-size:12px;color:var(--sub);margin-left:auto}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .cmp .box{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:10px 13px;font-size:13px}
+  .cmp .box .k{font-size:11px;color:var(--sub);margin-bottom:3px}
+  .cmp .box.exp .v{color:var(--ok);font-weight:600}
+  .cmp .box.act .v{color:var(--veto);font-weight:600}
+  .cmp .box.act.good .v{color:var(--ok)}
+  .suggest{margin-top:12px;background:var(--brand-soft);border:1px solid #d6e2ff;border-radius:9px;padding:10px 14px;font-size:13px;display:flex;gap:9px}
+  .suggest b{color:var(--brand-d)}
+  /* report */
+  .report{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);max-width:840px;margin:0 auto;overflow:hidden}
+  .rep-head{background:linear-gradient(120deg,var(--brand),#5b8cff);color:#fff;padding:30px 38px}
+  .rep-head h2{font-size:23px}
+  .rep-head p{opacity:.9;font-size:13px;margin-top:4px}
+  .rep-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line)}
+  .rep-meta div{background:#fff;padding:16px 22px}
+  .rep-meta .k{font-size:12px;color:var(--sub)} .rep-meta .v{font-size:15px;font-weight:700;margin-top:2px}
+  .rep-sec{padding:24px 38px;border-top:1px solid var(--line)}
+  .rep-sec h3{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .rtable{width:100%;border-collapse:collapse;font-size:13px}
+  .rtable th{text-align:left;color:var(--sub);font-weight:600;padding:9px 10px;border-bottom:2px solid var(--line);font-size:12px}
+  .rtable td{padding:11px 10px;border-bottom:1px solid var(--line)}
+  .dot-s{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:#fff;padding:13px 24px;border-radius:10px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:.4s;z-index:99;opacity:0}
+  /* clickable issue + locate hint */
+  .issue{cursor:pointer;transition:background .2s}
+  .issue:hover{background:#fafbff}
+  .issue:hover .locate{opacity:1}
+  .locate{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--brand);background:var(--brand-soft);padding:2px 8px;border-radius:6px;opacity:.7;font-weight:600}
+  /* doc drawer */
+  .mask{position:fixed;inset:0;background:rgba(20,30,50,.45);backdrop-filter:blur(2px);z-index:80;opacity:0;pointer-events:none;transition:.3s}
+  .mask.show{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:560px;max-width:92vw;background:#fff;z-index:90;box-shadow:-12px 0 40px rgba(20,40,80,.18);transform:translateX(100%);transition:.32s cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column}
+  .drawer.show{transform:none}
+  .dw-head{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+  .dw-head .ti{flex:1}
+  .dw-head .ti h3{font-size:15px}
+  .dw-head .ti p{font-size:12px;color:var(--sub)}
+  .dw-head .x{cursor:pointer;font-size:22px;color:var(--sub);line-height:1}
+  .dw-tabbar{display:flex;gap:8px;padding:12px 22px 0}
+  .dw-tab{font-size:12px;color:var(--sub);background:var(--bg);border:1px solid var(--line);padding:5px 12px;border-radius:20px;font-weight:600}
+  .dw-tab.cur{background:var(--brand-soft);color:var(--brand-d);border-color:#cfe0ff}
+  .dw-body{flex:1;overflow-y:auto;padding:18px 22px 30px}
+  .page{background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow-l);padding:30px 34px;font-size:13.5px;color:#2a3240;line-height:2.0;position:relative}
+  .page .pno{position:absolute;top:-10px;right:16px;font-size:11px;background:var(--ink);color:#fff;padding:2px 10px;border-radius:20px}
+  .page h5{font-size:15px;text-align:center;margin-bottom:14px;color:var(--ink)}
+  .page .muted{color:#aeb6c2}
+  .hl{background:#ffe1e1;box-shadow:0 0 0 2px #ffc4c4;border-radius:4px;padding:1px 3px;position:relative;animation:flash 1.4s ease 1}
+  .hl.block{display:block;border-left:4px solid var(--veto);padding:8px 12px;margin:8px 0;background:#fff0f0;box-shadow:none}
+  @keyframes flash{0%{background:#ffb3b3}60%{background:#ffd0d0}100%{background:#ffe1e1}}
+  .hl-tag{position:absolute;top:-22px;left:0;background:var(--veto);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap}
+  .hl.warnhl{background:#fdf0d8;box-shadow:0 0 0 2px #f6dca0}
+  .hl.warnhl .hl-tag{background:var(--warn)}
+  .annot{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+  .annot .row{display:grid;grid-template-columns:96px 1fr;gap:8px;font-size:13px;padding:5px 0}
+  .annot .row .k{color:var(--sub)}
+  .annot .row .exp{color:var(--ok);font-weight:600} .annot .row .act{color:var(--veto);font-weight:600}
+  .annot .sg{margin-top:10px;background:var(--brand-soft);border-radius:8px;padding:10px 13px;font-size:13px}
+  .toast.show{transform:translateX(-50%);opacity:1}
+  .hint{font-size:12px;color:var(--sub);text-align:center;margin-top:14px}
+  @media(max-width:780px){.grid2,.stats,.cmp,.rep-meta{grid-template-columns:1fr}.risk-hero{grid-template-columns:1fr;text-align:center}.gauge{margin:0 auto}.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="mark">✓</span> 标书智能审查 <small>MVP Demo</small></div>
+  <div class="nav-actions"><span class="badge">● 本地模型 · 数据不出域</span><span>张工 · 投标部</span></div>
+</header>
+
+<div class="stepper" id="stepper">
+  <div class="step" data-s="1"><span class="dot">1</span><span class="lbl">上传招标文件</span></div>
+  <div class="step-line"></div>
+  <div class="step" data-s="2"><span class="dot">2</span><span class="lbl">AI 生成规则</span></div>
+  <div class="step-line"></div>
+  <div class="step" data-s="3"><span class="dot">3</span><span class="lbl">上传标书 · 预检</span></div>
+  <div class="step-line"></div>
+  <div class="step" data-s="4"><span class="dot">4</span><span class="lbl">并行审查</span></div>
+  <div class="step-line"></div>
+  <div class="step" data-s="5"><span class="dot">5</span><span class="lbl">结果与报告</span></div>
+</div>
+
+<main>
+  <!-- ===== VIEW 1: 上传招标文件 ===== -->
+  <section class="view active" id="view1">
+    <h1 class="title">上传招标文件，自动生成审查规则</h1>
+    <p class="lead">系统将解析招标文件，提取格式、签章、资质、业绩财务等强制性条款，生成结构化审查规则库（review_rule）作为后续比对基准。</p>
+    <div class="drop" onclick="loadTender()">
+      <div class="ic">📑</div>
+      <h3>点击或拖拽上传招标文件</h3>
+      <p>支持 PDF / Word / OFD，单文件 ≤ 200MB</p>
+      <span class="tag">演示模式：点击即载入示例《XX 智慧园区项目招标文件》</span>
+    </div>
+    <div id="tenderChip"></div>
+    <div class="actions"><button class="btn btn-primary" id="genBtn" disabled onclick="genRules()">AI 解析并生成规则 →</button></div>
+  </section>
+
+  <!-- ===== VIEW 2: 规则确认 ===== -->
+  <section class="view" id="view2">
+    <h1 class="title">规则库已生成 · 请确认</h1>
+    <p class="lead">共抽取 <b id="ruleCount">18</b> 条强制性条款，规则覆盖率 <b style="color:var(--ok)">94%</b>。可在此核对后进入标书审查。</p>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><div class="ci" style="background:var(--warn-soft)">🅰️</div><div><h3>格式硬伤检查</h3><p>rule_category = format / seal</p></div></div>
+        <div class="rule-grp">
+          <h4>字体字号与排版 <span class="cnt">4</span></h4>
+          <div class="rule"><span class="pr p1">P1</span> 正文宋体小四，行距 1.5 倍 <span class="src">第 3.2 条</span></div>
+          <div class="rule"><span class="pr p1">P1</span> 页边距上下 2.54cm <span class="src">第 3.2 条</span></div>
+          <div class="rule"><span class="pr p1">P1</span> 页码连续居中 <span class="src">第 3.3 条</span></div>
+          <div class="rule"><span class="pr p1">P1</span> 图表清晰可辨 <span class="src">第 3.5 条</span></div>
+        </div>
+        <div class="rule-grp">
+          <h4>签字盖章 <span class="cnt">5</span></h4>
+          <div class="rule"><span class="pr p0">P0</span> 投标函法人签字+公章 <span class="src">第 4.1 条</span></div>
+          <div class="rule"><span class="pr p0">P0</span> 法人授权书签字盖章 <span class="src">第 4.2 条</span></div>
+          <div class="rule"><span class="pr p0">P0</span> 报价表骑缝章 <span class="src">第 4.4 条</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><div class="ci" style="background:var(--veto-soft)">🅱️</div><div><h3>资质缺失检查</h3><p>rule_category = qualification / performance</p></div></div>
+        <div class="rule-grp">
+          <h4>资质证书 <span class="cnt">5</span></h4>
+          <div class="rule"><span class="pr p0">P0</span> 营业执照（有效期内） <span class="src">第 5.1 条</span></div>
+          <div class="rule"><span class="pr p0">P0</span> 建筑工程施工总承包≥贰级 <span class="src">第 5.2 条</span></div>
+          <div class="rule"><span class="pr p0">P0</span> ISO9001 质量体系认证 <span class="src">第 5.3 条</span></div>
+        </div>
+        <div class="rule-grp">
+          <h4>业绩与财务 <span class="cnt">4</span></h4>
+          <div class="rule"><span class="pr p0">P0</span> 近 3 年 ≥2 个同类项目 <span class="src">第 6.1 条</span></div>
+          <div class="rule"><span class="pr p0">P0</span> 单项合同额 ≥ 800 万元 <span class="src">第 6.1 条</span></div>
+          <div class="rule"><span class="pr p0">P0</span> 近 1 年净资产 ≥ 2000 万 <span class="src">第 6.3 条</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="actions between">
+      <button class="btn btn-ghost" onclick="goView(1)">← 返回</button>
+      <button class="btn btn-primary" onclick="goView(3)">确认规则，下一步：上传标书 →</button>
+    </div>
+  </section>
+
+  <!-- ===== VIEW 3: 上传标书 + 预检 ===== -->
+  <section class="view" id="view3">
+    <h1 class="title">上传待审标书，先做文件预检</h1>
+    <p class="lead">系统先自动校验文件质量（可解析性、是否加密、清晰度），不合格即拦截并提示重传；合格才进入审查环节。</p>
+    <div class="drop" onclick="loadBid()">
+      <div class="ic">📄</div>
+      <h3>点击或拖拽上传标书文件</h3>
+      <p>支持 PDF / Word / OFD</p>
+      <span class="tag">演示模式：点击即载入示例《XX 公司投标文件》</span>
+    </div>
+    <div id="bidChip"></div>
+    <div id="precheck"></div>
+    <div class="actions"><button class="btn btn-primary" id="startBtn" disabled onclick="startScan()">开始并行审查 →</button></div>
+  </section>
+
+  <!-- ===== VIEW 4: 审查中 ===== -->
+  <section class="view" id="view4">
+    <div class="scanwrap">
+      <h1 class="title" style="text-align:center">正在并行审查标书…</h1>
+      <p class="lead" style="text-align:center">格式硬伤检查与资质缺失检查两大模块同时进行</p>
+      <div class="scan-ring">
+        <svg width="120" height="120"><circle cx="60" cy="60" r="52" fill="none" stroke="#e8ebf0" stroke-width="10"/><circle id="ring" cx="60" cy="60" r="52" fill="none" stroke="#2f6bff" stroke-width="10" stroke-linecap="round" stroke-dasharray="327" stroke-dashoffset="327"/></svg>
+        <div class="pct" id="scanPct">0%</div>
+      </div>
+      <div class="scan-log" id="scanLog"></div>
+    </div>
+  </section>
+
+  <!-- ===== VIEW 5: 结果面板 ===== -->
+  <section class="view" id="view5">
+    <h1 class="title">审查结果分析面板</h1>
+    <p class="lead">任务 ID：review_task #20260622-0871 · 审查耗时 6.2 分钟 · 比对规则 18 条</p>
+
+    <div class="risk-hero">
+      <div class="gauge">
+        <svg width="150" height="150"><circle cx="75" cy="75" r="62" fill="none" stroke="#f0e0e0" stroke-width="14"/><circle cx="75" cy="75" r="62" fill="none" stroke="#e23b3b" stroke-width="14" stroke-linecap="round" stroke-dasharray="390" stroke-dashoffset="120" transform="rotate(-90 75 75)"/></svg>
+        <div class="label"><span class="lv" style="color:var(--veto)">废标风险</span><span class="sc">风险分 72 / 100</span></div>
+      </div>
+      <div class="txt">
+        <h2>⚠️ 检出 2 项否决性问题（P0），递交前必须整改</h2>
+        <p>本标书存在签章遗漏与资质过期两项致命缺陷，若直接递交将在资格性/符合性审查阶段被直接废标。另有 3 项格式偏差与 2 项需人工复核项建议一并处理。</p>
+        <div class="pill-row">
+          <span class="pill veto">⛔ 否决项 2</span>
+          <span class="pill warn">▲ 格式偏差 3</span>
+          <span class="pill review">◎ 需人工复核 2</span>
+          <span class="pill ok">✓ 通过 11</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="n" style="color:var(--veto)">2</div><div class="t">否决性问题 P0</div><div class="bar"><i style="width:100%;background:var(--veto)"></i></div></div>
+      <div class="stat"><div class="n" style="color:var(--warn)">3</div><div class="t">格式偏差 P1</div><div class="bar"><i style="width:60%;background:var(--warn)"></i></div></div>
+      <div class="stat"><div class="n" style="color:var(--review)">2</div><div class="t">需人工复核</div><div class="bar"><i style="width:40%;background:var(--review)"></i></div></div>
+      <div class="stat"><div class="n" style="color:var(--ok)">61%</div><div class="t">一次合规率</div><div class="bar"><i style="width:61%;background:var(--ok)"></i></div></div>
+    </div>
+
+    <!-- 模块一 -->
+    <div class="mod open" id="m1">
+      <div class="mod-h" onclick="toggleMod('m1')">
+        <div class="mi" style="background:var(--warn-soft)">🅰️</div>
+        <div class="mt"><h3>模块一 · 格式硬伤检查</h3><p>字体字号排版 + 签字盖章 · 命中 1 项否决 / 3 项偏差</p></div>
+        <div class="summary"><span class="mini v">否决 1</span><span class="mini w">偏差 3</span><span class="mini r">复核 1</span></div>
+        <span class="chev">▾</span>
+      </div>
+      <div class="mod-body">
+        <div class="issue veto" onclick="openDoc('sign')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>投标函缺少法人签字与单位公章</b><span class="sev veto">P0 否决</span><span class="locate">🔍 查看原文</span><span class="loc">📍 投标文件 P.3 投标函</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求 (expected)</div><div class="v">法人签字 + 加盖单位公章</div></div>
+              <div class="box act"><div class="k">实际检测 (actual)</div><div class="v">未检出签字、未检出印章</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>修改建议：</b>在投标函落款处补充法定代表人手写签字并加盖单位公章，电子标需补加有效电子签章后重新生成 PDF。</span></div>
+          </div>
+        </div>
+        <div class="issue warn" onclick="openDoc('font')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>正文字体不符合规定</b><span class="sev warn">P1 偏差</span><span class="locate">🔍 查看原文</span><span class="loc">📍 第 2 章 全文</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">宋体 · 小四 · 行距 1.5</div></div>
+              <div class="box act"><div class="k">实际检测</div><div class="v">仿宋 · 五号 · 行距 1.0</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>修改建议：</b>全选第 2 章正文，统一设置为宋体小四、1.5 倍行距。</span></div>
+          </div>
+        </div>
+        <div class="issue warn" onclick="openDoc('pageno')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>页码缺失（第 12–15 页）</b><span class="sev warn">P1 偏差</span><span class="locate">🔍 查看原文</span><span class="loc">📍 技术方案章节</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">页码连续、居中</div></div>
+              <div class="box act"><div class="k">实际检测</div><div class="v">第 12–15 页无页码</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>修改建议：</b>补齐缺失页码并保证全文连续居中。</span></div>
+          </div>
+        </div>
+        <div class="issue warn" onclick="openDoc('margin')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>页边距不符</b><span class="sev warn">P1 偏差</span><span class="locate">🔍 查看原文</span><span class="loc">📍 全文</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">上下 2.54cm</div></div>
+              <div class="box act"><div class="k">实际检测</div><div class="v">上下 1.8cm</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>修改建议：</b>页面布局中将上下边距调整为 2.54cm。</span></div>
+          </div>
+        </div>
+        <div class="issue review" onclick="openDoc('seal8')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>第 8 页为扫描件，印章识别置信度偏低</b><span class="sev review">需人工复核</span><span class="locate">🔍 查看原文</span><span class="loc">📍 P.8 资格证明</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">清晰可辨印章</div></div>
+              <div class="box act act"><div class="k">实际检测</div><div class="v">OCR 置信度 0.71（&lt;0.85）</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>建议：</b>该页已进入「专家复核队列」，不直接判废，请人工确认印章有效性或重新上传高清扫描件。</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 模块二 -->
+    <div class="mod open" id="m2">
+      <div class="mod-h" onclick="toggleMod('m2')">
+        <div class="mi" style="background:var(--veto-soft)">🅱️</div>
+        <div class="mt"><h3>模块二 · 资质缺失检查</h3><p>资质证书 + 业绩财务 · 命中 1 项否决 / 1 项复核</p></div>
+        <div class="summary"><span class="mini v">否决 1</span><span class="mini r">复核 1</span><span class="mini o">通过 6</span></div>
+        <span class="chev">▾</span>
+      </div>
+      <div class="mod-body">
+        <div class="issue veto" onclick="openDoc('iso')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>ISO9001 质量体系认证已过期</b><span class="sev veto">P0 否决</span><span class="locate">🔍 查看原文</span><span class="loc">📍 P.21 资质章节</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">投标截止日仍在有效期内</div></div>
+              <div class="box act"><div class="k">实际检测</div><div class="v">有效期至 2025-11-30（已过期）</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>修改建议：</b>更换为换证后的有效证书；若复审中，提供认证机构出具的换证受理/延续证明并咨询招标方是否认可。</span></div>
+          </div>
+        </div>
+        <div class="issue ok" onclick="openDoc('build')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>建筑工程施工总承包资质</b><span class="sev ok">✓ 达标</span><span class="locate">🔍 查看原文</span><span class="loc">📍 P.20</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">≥ 贰级</div></div>
+              <div class="box act good"><div class="k">实际检测</div><div class="v">壹级（有效）✓</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="issue review" onclick="openDoc('perf')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>同类项目业绩相似度偏低，疑似不同类</b><span class="sev review">需人工复核</span><span class="locate">🔍 查看原文</span><span class="loc">📍 P.34 业绩表</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">近 3 年 ≥ 2 个同类项目</div></div>
+              <div class="box act"><div class="k">实际检测</div><div class="v">检出 2 个，其中 1 个相似度 0.58</div></div>
+            </div>
+            <div class="suggest">💡 <span><b>建议：</b>「XX 道路工程」与本项目类别相似度低于阈值，未自动计入达标数量，请人工确认是否属于同类项目。</span></div>
+          </div>
+        </div>
+        <div class="issue ok" onclick="openDoc('finance')">
+          <div class="lstrip"></div>
+          <div class="body">
+            <div class="top"><b>营业执照 / 净资产门槛 / 单项合同额</b><span class="sev ok">✓ 均达标</span><span class="locate">🔍 查看原文</span><span class="loc">📍 P.19 / P.40</span></div>
+            <div class="cmp">
+              <div class="box exp"><div class="k">招标要求</div><div class="v">净资产≥2000万 · 单项≥800万</div></div>
+              <div class="box act good"><div class="k">实际检测</div><div class="v">净资产 3150万 · 最高单项 1120万 ✓</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions between">
+      <button class="btn btn-ghost" onclick="goView(3)">← 重新上传标书</button>
+      <button class="btn btn-primary" onclick="goView(6)">生成标准化审查报告 →</button>
+    </div>
+  </section>
+
+  <!-- ===== VIEW 6: 报告 ===== -->
+  <section class="view" id="view6">
+    <div class="report">
+      <div class="rep-head">
+        <h2>标书形式合规审查报告</h2>
+        <p>本报告由标书智能审查系统自动生成，仅供递交前自检参考，最终以招标方评审为准。</p>
+      </div>
+      <div class="rep-meta">
+        <div><div class="k">受审标书</div><div class="v">XX 公司投标文件</div></div>
+        <div><div class="k">对应项目</div><div class="v">XX 智慧园区项目</div></div>
+        <div><div class="k">审查时间</div><div class="v">2026-06-22 14:08</div></div>
+      </div>
+      <div class="rep-meta">
+        <div><div class="k">综合风险等级</div><div class="v" style="color:var(--veto)">⛔ 废标风险</div></div>
+        <div><div class="k">否决性问题</div><div class="v">2 项</div></div>
+        <div><div class="k">需整改项合计</div><div class="v">5 项</div></div>
+      </div>
+
+      <div class="rep-sec">
+        <h3>🔴 一、否决性问题（P0 · 必须整改）</h3>
+        <table class="rtable">
+          <tr><th>问题</th><th>位置</th><th>招标要求</th><th>处置</th></tr>
+          <tr><td>投标函缺签字盖章</td><td>P.3 投标函</td><td>法人签字+公章</td><td>补签盖章重生成</td></tr>
+          <tr><td>ISO9001 已过期</td><td>P.21 资质</td><td>截止日内有效</td><td>更换有效证书</td></tr>
+        </table>
+      </div>
+      <div class="rep-sec">
+        <h3>🟡 二、格式偏差（P1 · 建议整改）</h3>
+        <table class="rtable">
+          <tr><th>问题</th><th>实际</th><th>应为</th></tr>
+          <tr><td>正文字体字号</td><td>仿宋·五号·1.0</td><td>宋体·小四·1.5</td></tr>
+          <tr><td>页码缺失</td><td>P.12–15 无页码</td><td>连续居中</td></tr>
+          <tr><td>页边距</td><td>上下 1.8cm</td><td>上下 2.54cm</td></tr>
+        </table>
+      </div>
+      <div class="rep-sec">
+        <h3>🟣 三、需人工复核（2 项）</h3>
+        <table class="rtable">
+          <tr><th>事项</th><th>说明</th></tr>
+          <tr><td>P.8 印章识别</td><td>OCR 置信度 0.71，建议人工确认或重传高清件</td></tr>
+          <tr><td>业绩同类判定</td><td>1 个项目相似度 0.58，需人工确认是否同类</td></tr>
+        </table>
+      </div>
+      <div class="rep-sec">
+        <h3>🟢 四、已通过项（11 项）</h3>
+        <p style="font-size:13px;color:var(--sub)"><span class="dot-s" style="background:var(--ok)"></span>营业执照、施工总承包资质、净资产门槛、单项合同额、骑缝章、法人授权书签章等 11 项均符合招标要求，详见系统明细。</p>
+      </div>
+
+      <div class="rep-sec" style="background:var(--bg);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+        <span style="font-size:13px;color:var(--sub)">整改完成后可一键复审，验证废标风险是否清除。</span>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-ghost" onclick="toast('已导出 PDF 报告（演示）')">⬇ 导出 PDF</button>
+          <button class="btn btn-primary" onclick="restart()">↺ 整改后复审 / 新建任务</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint">— 本页为高保真原型，数据为演示用模拟数据 —</p>
+  </section>
+</main>
+
+<!-- ===== 原文定位抽屉 ===== -->
+<div class="mask" id="mask" onclick="closeDoc()"></div>
+<aside class="drawer" id="drawer">
+  <div class="dw-head">
+    <div class="ti"><h3 id="dwTitle">原文定位</h3><p id="dwLoc">投标文件 · 自动跳转至问题位置</p></div>
+    <span class="x" onclick="closeDoc()">✕</span>
+  </div>
+  <div class="dw-tabbar"><span class="dw-tab cur">📄 标书原文（已定位）</span><span class="dw-tab" id="dwSrcTab">📑 对应招标条款</span></div>
+  <div class="dw-body" id="dwBody"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let cur=1;
+function goView(n){
+  cur=n;
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view'+n).classList.add('active');
+  // stepper map: views 1&2->step1/2, etc.
+  const map={1:1,2:2,3:3,4:4,5:5,6:5};
+  const s=map[n];
+  document.querySelectorAll('.step').forEach(st=>{
+    const v=+st.dataset.s; st.classList.remove('active','done');
+    if(v<s)st.classList.add('done'); else if(v===s)st.classList.add('active');
+  });
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);}
+
+function loadTender(){
+  document.getElementById('tenderChip').innerHTML=
+    `<div class="fchip"><span class="fi">📑</span><div><b>XX智慧园区项目招标文件.pdf</b><br><span>4.2 MB · 86 页 · 已解析文字层</span></div><span class="rm" onclick="event.stopPropagation();this.closest('.fchip').remove();document.getElementById('genBtn').disabled=true">✕</span></div>`;
+  document.getElementById('genBtn').disabled=false;
+}
+function genRules(){
+  const b=document.getElementById('genBtn');b.disabled=true;b.innerHTML='<span class="spinner"></span> AI 解析中…';
+  setTimeout(()=>{b.innerHTML='AI 解析并生成规则 →';b.disabled=false;goView(2);},1400);
+}
+
+function loadBid(){
+  document.getElementById('bidChip').innerHTML=
+    `<div class="fchip"><span class="fi">📄</span><div><b>XX公司投标文件.pdf</b><br><span>11.8 MB · 52 页</span></div><span class="rm" onclick="event.stopPropagation();this.closest('.fchip').remove();document.getElementById('precheck').innerHTML='';document.getElementById('startBtn').disabled=true">✕</span></div>`;
+  // run precheck
+  const pc=document.getElementById('precheck');
+  pc.innerHTML=`<div class="scan-log" style="margin-top:16px"><div class="scan-item"><div class="spinner"></div> 正在执行文件预检…</div></div>`;
+  setTimeout(()=>{
+    pc.innerHTML=`<div class="scan-log" style="margin-top:16px">
+      <div class="scan-item">📂 文件可解析性 <span class="s check">✓ 通过</span></div>
+      <div class="scan-item">🔓 是否加密/受限 <span class="s check">✓ 未加密</span></div>
+      <div class="scan-item">🔍 清晰度检测 <span class="s" style="color:var(--warn)">▲ 第 8 页为扫描件，将转 OCR</span></div>
+      <div class="scan-item">🧩 版式兼容性 <span class="s check">✓ 通过</span></div>
+      <div class="scan-item" style="border:none"><b style="color:var(--ok)">预检合格，可进入审查</b><span class="s">质量分 92</span></div>
+    </div>`;
+    document.getElementById('startBtn').disabled=false;
+  },1300);
+}
+
+const logs=[
+  ['🅰️ 加载格式类规则（format）','rule×4'],
+  ['🅰️ 扫描字体/字号/行距/页边距','检出 3 项偏差'],
+  ['🅰️ 加载签章类规则（seal）','rule×5'],
+  ['🅰️ 定位封面/投标函/报价表签章','检出 1 项否决'],
+  ['🅱️ 加载资质类规则（qualification）','rule×5'],
+  ['🅱️ OCR 抽取证书编号/有效期/等级','检出 1 项过期'],
+  ['🅱️ 加载业绩财务规则（performance）','rule×4'],
+  ['🅱️ 比对业绩数量/金额/净资产门槛','1 项待复核'],
+  ['📊 汇总结果并回写 review_task','overall_risk=废标风险'],
+];
+function startScan(){
+  goView(4);
+  const log=document.getElementById('scanLog');log.innerHTML='';
+  const ring=document.getElementById('ring');const pctEl=document.getElementById('scanPct');
+  let i=0;const total=logs.length;
+  ring.style.transition='stroke-dashoffset .4s';
+  const tick=()=>{
+    if(i>0){const prev=log.children[i-1];prev.querySelector('.spinner').outerHTML='<span class="check">✓</span>';}
+    if(i<total){
+      const [t,s]=logs[i];
+      const el=document.createElement('div');el.className='scan-item';
+      el.innerHTML=`<div class="spinner"></div> ${t} <span class="s">${s}</span>`;
+      log.appendChild(el);
+      const pct=Math.round((i+1)/total*100);
+      pctEl.textContent=pct+'%';ring.style.strokeDashoffset=327-(327*pct/100);
+      i++;setTimeout(tick,620);
+    }else{
+      pctEl.textContent='100%';ring.style.strokeDashoffset=0;
+      setTimeout(()=>goView(5),700);
+    }
+  };
+  tick();
+}
+function toggleMod(id){document.getElementById(id).classList.toggle('open');}
+
+/* ===== 原文定位 ===== */
+const DOCS={
+  sign:{title:'投标函缺签字盖章',loc:'XX公司投标文件 · 第 3 页 · 投标函',sev:'veto',
+    page:'第 3 页',head:'投 标 函',
+    body:`致：XX 智慧园区项目招标人<br>我方收到贵方招标文件后，经认真研究，决定参加本项目投标。我方郑重承诺如下：<br>1. 愿按招标文件要求提供全部服务，投标有效期 90 日历天；<br>2. 我方所提交的全部资料真实有效；<br>3. 一旦中标，将严格履行合同义务。<br><br>投标人（盖章）：<span class="hl block" id="anchor"><span class="hl-tag">⛔ 此处缺少单位公章</span>　　　　　　　　（此处应加盖投标人公章，实际为空白）</span>法定代表人或授权代表（签字）：<span class="hl"><span class="hl-tag">⛔ 缺法人签字</span>　　　　　</span><br>日期：2026 年 6 月 22 日`,
+    rule:'招标文件 第 4.1 条（seal · P0）：投标函须由法定代表人或授权代表签字，并加盖投标人单位公章，二者缺一视为未实质性响应，作废标处理。',
+    exp:'法人签字 + 单位公章',act:'未检出签字、未检出印章',
+    sg:'在投标函落款处补充法定代表人手写签字并加盖单位公章；电子标需补加有效电子签章后重新生成 PDF。'},
+  font:{title:'正文字体不符',loc:'XX公司投标文件 · 第 2 章 · 全文',sev:'warn',
+    page:'第 2 章 · P.9',head:'第二章　技术方案',
+    body:`<span class="hl warnhl block"><span class="hl-tag">▲ 字体：仿宋·五号·行距1.0（应为宋体·小四·1.5）</span>2.1 总体设计思路<br>本项目围绕"智慧、绿色、安全"三大目标进行总体架构设计，采用分层解耦的微服务体系，确保各子系统既能独立运行又可统一调度。平台整体划分为感知层、网络层、平台层与应用层……</span><br><span class="muted">（后续段落字体一致，均偏离招标格式要求）</span>`,
+    rule:'招标文件 第 3.2 条（format · P1）：投标文件正文统一采用宋体、小四号字、1.5 倍行距。',
+    exp:'宋体 · 小四 · 行距 1.5',act:'仿宋 · 五号 · 行距 1.0',
+    sg:'全选第 2 章正文，统一设置为宋体小四、1.5 倍行距后重新导出。'},
+  pageno:{title:'页码缺失',loc:'XX公司投标文件 · 第 12–15 页',sev:'warn',
+    page:'第 12–15 页',head:'技术方案（续）',
+    body:`……系统部署架构如下图所示，采用双活数据中心保障业务连续性。<br><br>2.6 运维保障方案<br>我方将组建驻场运维团队，提供 7×24 小时响应……<br><br><span class="hl warnhl block" style="text-align:center"><span class="hl-tag">▲ 页脚页码缺失（第 12–15 页）</span>　——— 此处页脚应有连续居中页码，实际为空 ———　</span>`,
+    rule:'招标文件 第 3.3 条（format · P1）：投标文件须连续编排页码并居中显示，不得缺页、跳号。',
+    exp:'页码连续、居中',act:'第 12–15 页无页码',
+    sg:'在页脚补齐缺失页码，并检查全文页码连续居中。'},
+  margin:{title:'页边距不符',loc:'XX公司投标文件 · 全文版式',sev:'warn',
+    page:'页面设置 · 全文',head:'版式参数检测',
+    body:`<span class="muted">系统对全文版式参数进行抽样检测：</span><br><br><span class="hl warnhl block"><span class="hl-tag">▲ 上下边距 1.8cm（应为 2.54cm）</span>上边距：1.8 cm　|　下边距：1.8 cm<br>左边距：3.0 cm　|　右边距：3.0 cm</span><br>纸张：A4（210×297mm）　|　方向：纵向`,
+    rule:'招标文件 第 3.2 条（format · P1）：页面上下边距均为 2.54cm。',
+    exp:'上下 2.54cm',act:'上下 1.8cm',
+    sg:'在"页面布局 → 页边距"中将上下边距改为 2.54cm。'},
+  seal8:{title:'印章识别置信度低',loc:'XX公司投标文件 · 第 8 页 · 资格证明',sev:'review',
+    page:'第 8 页',head:'资格证明文件（扫描件）',
+    body:`<span class="muted">本页为扫描件，已触发 OCR 提取。</span><br><br>投标人资格声明……（图像）<br><span class="hl block" style="border-left-color:var(--review);background:#f3efff"><span class="hl-tag" style="background:var(--review)">◎ OCR 置信度 0.71 &lt; 0.85</span>　［ 印章区域：图像模糊 / 轻微倾斜，无法确认印章有效性 ］　</span>`,
+    rule:'招标文件 第 3.5 条（format · P1）：印章应清晰可辨。系统规则：识别置信度＜0.85 时降级为"需人工复核"，不直接判废。',
+    exp:'清晰可辨印章',act:'OCR 置信度 0.71（需人工复核）',
+    sg:'该页已进入"专家复核队列"，请人工确认印章有效性，或重新上传高清扫描件后复审。'},
+  iso:{title:'ISO9001 证书过期',loc:'XX公司投标文件 · 第 21 页 · 资质章节',sev:'veto',
+    page:'第 21 页',head:'资质证书 · 质量管理体系认证',
+    body:`证书名称：质量管理体系认证证书（GB/T19001-2016 / ISO9001:2015）<br>证书编号：00125Q31xxxxR1M<br>认证范围：智慧园区系统集成与运维服务<br>颁发机构：中certification认证中心<br><span class="hl block"><span class="hl-tag">⛔ 有效期已过（投标截止 2026-06-22）</span>有效期至：2025-11-30</span>`,
+    rule:'招标文件 第 5.3 条（qualification · P0）：投标人须具备 ISO9001 质量体系认证，且在投标截止日仍处于有效期内，过期视为资格性审查不合格。',
+    exp:'投标截止日仍在有效期内',act:'有效期至 2025-11-30（已过期）',
+    sg:'更换为换证后的有效证书；若处换证期，提供认证机构出具的延续/受理证明，并咨询招标方是否认可。'},
+  perf:{title:'同类业绩疑似不同类',loc:'XX公司投标文件 · 第 34 页 · 业绩表',sev:'review',
+    page:'第 34 页',head:'近三年类似项目业绩一览表',
+    body:`① XX 智慧社区平台建设项目　|　合同额 1120 万　|　2024　|　<span class="check">相似度 0.91 ✓</span><br><span class="hl block" style="border-left-color:var(--review);background:#f3efff"><span class="hl-tag" style="background:var(--review)">◎ 相似度 0.58，疑似不同类</span>② XX 市政道路改造工程　|　合同额 950 万　|　2023　|　相似度 0.58</span>`,
+    rule:'招标文件 第 6.1 条（performance · P0）：投标人须提供近 3 年 ≥2 个同类（智慧园区/智慧社区类）项目业绩。系统规则：相似度低于阈值不自动计入达标数量。',
+    exp:'近 3 年 ≥ 2 个同类项目',act:'检出 2 个，其中 1 个相似度 0.58',
+    sg:'"XX 市政道路改造工程"与本项目类别相似度偏低，未自动计入，请人工确认是否同类；如不属同类，需补充其他同类业绩。'},
+  build:{title:'施工总承包资质（达标）',loc:'XX公司投标文件 · 第 20 页',sev:'ok',
+    page:'第 20 页',head:'资质证书 · 施工总承包',
+    body:`证书名称：建筑工程施工总承包<span class="hl block" style="border-left-color:var(--ok);background:#eafaf0"><span class="hl-tag" style="background:var(--ok)">✓ 壹级 ≥ 招标要求贰级</span>资质等级：壹级　|　有效期至：2028-03-15（有效）</span>`,
+    rule:'招标文件 第 5.2 条（qualification · P0）：建筑工程施工总承包资质 ≥ 贰级。',
+    exp:'≥ 贰级',act:'壹级（有效）✓',
+    sg:'该项已满足要求，无需处理。'},
+  finance:{title:'营业执照/净资产/合同额（达标）',loc:'XX公司投标文件 · P.19 / P.40',sev:'ok',
+    page:'第 19 / 40 页',head:'财务与基础资格',
+    body:`营业执照：统一社会信用代码 91xxxx，有效期内 ✓<br><span class="hl block" style="border-left-color:var(--ok);background:#eafaf0"><span class="hl-tag" style="background:var(--ok)">✓ 均超过门槛</span>近一年净资产：3150 万元（门槛 2000 万）<br>最高单项合同额：1120 万元（门槛 800 万）</span>`,
+    rule:'招标文件 第 5.1 / 6.3 条（P0）：营业执照有效；近 1 年净资产 ≥ 2000 万；单项合同额 ≥ 800 万。',
+    exp:'净资产≥2000万 · 单项≥800万',act:'净资产 3150万 · 最高单项 1120万 ✓',
+    sg:'该项已满足要求，无需处理。'},
+};
+function openDoc(key){
+  const d=DOCS[key];if(!d)return;
+  document.getElementById('dwTitle').textContent='原文定位 · '+d.title;
+  document.getElementById('dwLoc').textContent=d.loc;
+  const expCls=d.sev==='ok'?'exp':'act', tag=d.sev==='ok'?'✓ 实际检测':'实际检测';
+  document.getElementById('dwBody').innerHTML=`
+    <div class="page"><span class="pno">${d.page}</span><h5>${d.head}</h5>${d.body}</div>
+    <div class="annot">
+      <div class="row"><span class="k">📑 招标条款</span><span>${d.rule}</span></div>
+      <div class="row"><span class="k">应为 expected</span><span class="exp">${d.exp}</span></div>
+      <div class="row"><span class="k">${tag} actual</span><span class="${expCls}">${d.act}</span></div>
+      <div class="sg">💡 <b>修改建议：</b>${d.sg}</div>
+    </div>`;
+  document.getElementById('mask').classList.add('show');
+  document.getElementById('drawer').classList.add('show');
+  // 滚动到高亮处
+  setTimeout(()=>{const a=document.querySelector('#dwBody .hl');if(a)a.scrollIntoView({behavior:'smooth',block:'center'});},120);
+}
+function closeDoc(){document.getElementById('mask').classList.remove('show');document.getElementById('drawer').classList.remove('show');}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDoc();});
+function restart(){
+  document.getElementById('tenderChip').innerHTML='';
+  document.getElementById('bidChip').innerHTML='';
+  document.getElementById('precheck').innerHTML='';
+  document.getElementById('genBtn').disabled=true;
+  document.getElementById('startBtn').disabled=true;
+  goView(1);
+  toast('已重置，可发起新一轮审查');
+}
+</script>
+</body>
+</html>
